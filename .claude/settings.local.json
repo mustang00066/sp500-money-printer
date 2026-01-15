@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install)",
+      "Bash(npm run dev:*)",
+      "Bash(timeout /t 3)",
+      "Bash(npm install:*)",
+      "Bash(npx cap init:*)",
+      "Bash(npm run build:*)",
+      "Bash(npx cap:*)",
+      "Bash(timeout /t 3 /nobreak)",
+      "Bash(./gradlew assembleDebug:*)",
+      "Bash(java -version:*)",
+      "Bash(adb devices:*)",
+      "Bash(adb install:*)",
+      "Bash(adb shell am start:*)",
+      "Bash(./gradlew installDebug:*)",
+      "Bash(adb logcat:*)",
+      "Bash(adb shell am:*)",
+      "Bash(adb exec-out:*)",
+      "Bash(adb shell:*)",
+      "Bash(if not exist \"C:\\\\ttgame\\\\src\\\\games\" mkdir \"C:\\\\ttgame\\\\src\\\\games\")",
+      "Bash($ANDROID_HOME/emulator/emulator:*)",
+      "Bash($ANDROID_HOME/platform-tools/adb devices)",
+      "Bash(./gradlew.bat:*)",
+      "Bash(GRADLE_USER_HOME=~/.gradle-clean cd C:/ttgame/android)",
+      "Bash(GRADLE_USER_HOME=~/.gradle-clean ./gradlew.bat:*)",
+      "Bash($ANDROID_HOME/platform-tools/adb:*)",
+      "Bash(for i in 1 2 3 4 5)",
+      "Bash(do $ANDROID_HOME/platform-tools/adb -s emulator-5554 shell input swipe 360 1200 360 400 200)",
+      "Bash(done)",
+      "Skill(ralph-loop:ralph-loop)"
+    ]
+  }
+}
