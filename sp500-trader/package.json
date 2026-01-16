@@ -1,0 +1,39 @@
+{
+  "name": "money-printer",
+  "version": "1.0.0",
+  "description": "Austin & Dave's Money Printer - S&P 500 Day Trading Signal App",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "tsx src/tests/test-all.ts",
+    "backtest": "tsx src/backtest/runner.ts",
+    "analyze": "tsx src/analysis/market-scan.ts"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0",
+    "axios": "^1.6.5",
+    "node-cron": "^3.0.3",
+    "dotenv": "^16.3.1",
+    "cors": "^2.8.5",
+    "socket.io": "^4.7.4",
+    "technicalindicators": "^3.1.0",
+    "date-fns": "^3.3.1",
+    "nodemailer": "^6.9.8",
+    "twilio": "^4.22.0",
+    "web-push": "^3.6.7",
+    "winston": "^3.11.0",
+    "yahoo-finance2": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@types/express": "^4.17.21",
+    "@types/ws": "^8.5.10",
+    "@types/cors": "^2.8.17",
+    "@types/nodemailer": "^6.4.14",
+    "typescript": "^5.3.3",
+    "tsx": "^4.7.0"
+  }
+}

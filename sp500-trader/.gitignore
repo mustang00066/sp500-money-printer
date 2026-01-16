@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+mobile/node_modules/
+
+# Build outputs
+dist/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/ios/build/
+*.apk
+*.idsig
+
+# Environment
+.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Expo
+mobile/.expo/
