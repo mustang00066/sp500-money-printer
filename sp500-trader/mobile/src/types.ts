@@ -7,24 +7,18 @@ export type SignalStrength = 'STRONG' | 'MODERATE' | 'WEAK';
 
 export interface TradingSignal {
   symbol: string;
-  type: SignalType;
+  type: 'BUY' | 'SELL';
   strength: SignalStrength;
   strategy: string;
   entry: number;
   stopLoss: number;
-  target1: number;
-  target2: number;
-  target3: number;
-  riskRewardRatio: number;
+  takeProfit: number;
   confidence: number;
-  reasons: string[];
-  timestamp: string;
+  timestamp: number;
   indicators: {
     rsi: number;
-    macdHistogram: number;
-    vwapPosition: 'above' | 'below' | 'at';
-    trend: 'bullish' | 'bearish' | 'neutral';
-    volume: 'high' | 'normal' | 'low';
+    macd: number;
+    vwap: number;
   };
 }
 

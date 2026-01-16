@@ -1,14 +1,16 @@
 /**
  * Global state management with Zustand
+ * Self-contained - no server connection needed
  */
 
 import { create } from 'zustand';
 import { TradingSignal, EngineStats, Stock, NotificationSettings, Position } from './types';
 
 interface AppState {
-  // Connection
-  isConnected: boolean;
-  serverUrl: string;
+  // Engine state (local)
+  isScanning: boolean;
+  scanProgress: { current: number; total: number };
+  lastScanTime: Date | null;
 
   // Engine stats
   stats: EngineStats | null;
@@ -32,8 +34,9 @@ interface AppState {
   notificationSettings: NotificationSettings;
 
   // Actions
-  setConnected: (connected: boolean) => void;
-  setServerUrl: (url: string) => void;
+  setScanning: (scanning: boolean) => void;
+  setScanProgress: (current: number, total: number) => void;
+  setLastScanTime: (time: Date) => void;
   setStats: (stats: EngineStats) => void;
   addSignal: (signal: TradingSignal) => void;
   setSignals: (signals: TradingSignal[]) => void;
@@ -45,12 +48,14 @@ interface AppState {
   addPosition: (position: Position) => void;
   closePosition: (symbol: string) => void;
   updateBalance: (amount: number) => void;
+  clearSignals: () => void;
 }
 
 export const useStore = create<AppState>((set, get) => ({
   // Initial state
-  isConnected: false,
-  serverUrl: 'http://localhost:3000', // Change to your server IP
+  isScanning: false,
+  scanProgress: { current: 0, total: 0 },
+  lastScanTime: null,
 
   stats: null,
 
@@ -75,11 +80,15 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   // Actions
-  setConnected: (connected) => set({ isConnected: connected }),
+  setScanning: (scanning) => set({ isScanning: scanning }),
 
-  setServerUrl: (url) => set({ serverUrl: url }),
+  setScanProgress: (current, total) => set({ scanProgress: { current, total } }),
+
+  setLastScanTime: (time) => set({ lastScanTime: time }),
 
   setStats: (stats) => set({ stats }),
+
+  clearSignals: () => set({ signals: [], activeSignals: [] }),
 
   addSignal: (signal) =>
     set((state) => ({

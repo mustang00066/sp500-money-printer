@@ -1,9 +1,10 @@
 /**
  * Dashboard Screen
  * Main overview of trading activity and signals
+ * Self-contained - scans market directly from the app
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,22 +13,111 @@ import {
   RefreshControl,
   TouchableOpacity,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import { useStore } from '../store';
 import { TradingSignal } from '../types';
+import { scanMarket, getEngineState } from '../services/signalEngine';
+import { isMarketOpen, WATCHLIST_STOCKS } from '../services/marketData';
 
 const { width } = Dimensions.get('window');
 
 export default function DashboardScreen({ navigation }: any) {
-  const { stats, signals, isConnected, balance, todayPnL, activeSignals } = useStore();
+  const {
+    stats,
+    signals,
+    balance,
+    todayPnL,
+    activeSignals,
+    isScanning,
+    scanProgress,
+    lastScanTime,
+    setScanning,
+    setScanProgress,
+    setLastScanTime,
+    addSignal,
+    setStats,
+    notificationSettings,
+  } = useStore();
+
   const [refreshing, setRefreshing] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
+
+  // Check market status periodically
+  useEffect(() => {
+    const checkMarket = () => setMarketOpen(isMarketOpen());
+    checkMarket();
+    const interval = setInterval(checkMarket, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Send push notification for signal
+  const sendNotification = async (signal: TradingSignal) => {
+    if (!notificationSettings.enablePush) return;
+
+    const title = `${signal.type === 'BUY' ? '🟢' : '🔴'} ${signal.type}: ${signal.symbol}`;
+    const body = `$${signal.entry.toFixed(2)} | ${signal.strategy} | ${signal.confidence}% confidence`;
+
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data: { signal } },
+      trigger: null,
+    });
+
+    if (notificationSettings.enableVibration) {
+      Haptics.notificationAsync(
+        signal.type === 'BUY'
+          ? Haptics.NotificationFeedbackType.Success
+          : Haptics.NotificationFeedbackType.Warning
+      );
+    }
+  };
+
+  // Scan market for signals
+  const runScan = useCallback(async () => {
+    if (isScanning) return;
+
+    setScanning(true);
+    setScanProgress(0, WATCHLIST_STOCKS.length);
+
+    try {
+      await scanMarket(
+        (signal) => {
+          addSignal(signal);
+          sendNotification(signal);
+        },
+        (current, total) => setScanProgress(current, total)
+      );
+
+      setLastScanTime(new Date());
+
+      // Update stats
+      const state = useStore.getState();
+      setStats({
+        totalSignals: state.signals.length,
+        buySignals: state.signals.filter(s => s.type === 'BUY').length,
+        sellSignals: state.signals.filter(s => s.type === 'SELL').length,
+        strongSignals: state.signals.filter(s => s.strength === 'STRONG').length,
+        lastSignalTime: state.signals[0]?.timestamp?.toString() || null,
+        symbolsMonitored: WATCHLIST_STOCKS.length,
+        isRunning: false,
+        marketOpen: isMarketOpen(),
+        uptimeSeconds: 0,
+      });
+    } catch (error) {
+      console.error('Scan error:', error);
+    } finally {
+      setScanning(false);
+    }
+  }, [isScanning]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    // Refresh data
-    setTimeout(() => setRefreshing(false), 1000);
+    await runScan();
+    setRefreshing(false);
   };
 
   const latestSignals = signals.slice(0, 5);
@@ -39,11 +129,11 @@ export default function DashboardScreen({ navigation }: any) {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#22c55e" />
       }
     >
-      {/* Connection Status */}
+      {/* Scan Status */}
       <View style={styles.connectionBar}>
-        <View style={[styles.statusDot, { backgroundColor: isConnected ? '#22c55e' : '#ef4444' }]} />
+        <View style={[styles.statusDot, { backgroundColor: marketOpen ? '#22c55e' : '#f59e0b' }]} />
         <Text style={styles.connectionText}>
-          {isConnected ? 'Connected to Signal Server' : 'Disconnected'}
+          {marketOpen ? 'Market Open' : 'Market Closed'} • Self-Contained Mode
         </Text>
       </View>
 
@@ -65,29 +155,56 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </LinearGradient>
 
+      {/* Scan Button */}
+      <TouchableOpacity
+        style={[styles.scanButton, isScanning && styles.scanButtonDisabled]}
+        onPress={runScan}
+        disabled={isScanning}
+      >
+        {isScanning ? (
+          <View style={styles.scanningContainer}>
+            <ActivityIndicator color="#fff" size="small" />
+            <Text style={styles.scanButtonText}>
+              Scanning... {scanProgress.current}/{scanProgress.total}
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Ionicons name="scan" size={20} color="#fff" />
+            <Text style={styles.scanButtonText}>Scan Market for Signals</Text>
+          </>
+        )}
+      </TouchableOpacity>
+
+      {lastScanTime && (
+        <Text style={styles.lastScanText}>
+          Last scan: {lastScanTime.toLocaleTimeString()}
+        </Text>
+      )}
+
       {/* Stats Grid */}
       <View style={styles.statsGrid}>
         <StatCard
           title="Total Signals"
-          value={stats?.totalSignals || 0}
+          value={signals.length}
           icon="flash"
           color="#22c55e"
         />
         <StatCard
           title="Buy Signals"
-          value={stats?.buySignals || 0}
+          value={signals.filter(s => s.type === 'BUY').length}
           icon="trending-up"
           color="#22c55e"
         />
         <StatCard
           title="Sell Signals"
-          value={stats?.sellSignals || 0}
+          value={signals.filter(s => s.type === 'SELL').length}
           icon="trending-down"
           color="#ef4444"
         />
         <StatCard
           title="Strong Signals"
-          value={stats?.strongSignals || 0}
+          value={signals.filter(s => s.strength === 'STRONG').length}
           icon="star"
           color="#f59e0b"
         />
@@ -96,36 +213,17 @@ export default function DashboardScreen({ navigation }: any) {
       {/* Market Status */}
       <View style={styles.marketStatus}>
         <Ionicons
-          name={stats?.marketOpen ? 'radio-button-on' : 'radio-button-off'}
+          name={marketOpen ? 'radio-button-on' : 'radio-button-off'}
           size={20}
-          color={stats?.marketOpen ? '#22c55e' : '#64748b'}
+          color={marketOpen ? '#22c55e' : '#64748b'}
         />
         <Text style={styles.marketStatusText}>
-          {stats?.marketOpen ? 'Market Open' : 'Market Closed'}
+          {marketOpen ? 'Market Open' : 'Market Closed'}
         </Text>
         <Text style={styles.marketStatusDetail}>
-          Monitoring {stats?.symbolsMonitored || 0} stocks
+          Monitoring {WATCHLIST_STOCKS.length} stocks
         </Text>
       </View>
-
-      {/* Active Signals */}
-      {activeSignals.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Active Signals</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Signals')}>
-              <Text style={styles.seeAll}>See All</Text>
-            </TouchableOpacity>
-          </View>
-          {activeSignals.slice(0, 3).map((signal, index) => (
-            <SignalCard
-              key={`${signal.symbol}-${index}`}
-              signal={signal}
-              onPress={() => navigation.navigate('StockDetail', { symbol: signal.symbol })}
-            />
-          ))}
-        </View>
-      )}
 
       {/* Recent Signals */}
       <View style={styles.section}>
@@ -138,17 +236,17 @@ export default function DashboardScreen({ navigation }: any) {
         {latestSignals.length > 0 ? (
           latestSignals.map((signal, index) => (
             <SignalCard
-              key={`${signal.symbol}-${index}`}
+              key={`${signal.symbol}-${signal.timestamp}-${index}`}
               signal={signal}
               onPress={() => navigation.navigate('StockDetail', { symbol: signal.symbol })}
             />
           ))
         ) : (
           <View style={styles.noSignals}>
-            <Ionicons name="radio" size={48} color="#64748b" />
-            <Text style={styles.noSignalsText}>Waiting for signals...</Text>
+            <Ionicons name="scan" size={48} color="#64748b" />
+            <Text style={styles.noSignalsText}>No signals yet</Text>
             <Text style={styles.noSignalsSubtext}>
-              Signals will appear when trading opportunities are detected
+              Tap "Scan Market" to analyze stocks and generate trading signals
             </Text>
           </View>
         )}
@@ -283,10 +381,40 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
   },
+  scanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#22c55e',
+    marginHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+    gap: 8,
+  },
+  scanButtonDisabled: {
+    backgroundColor: '#1e293b',
+  },
+  scanningContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  scanButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  lastScanText: {
+    color: '#64748b',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 8,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: 8,
+    marginTop: 16,
     marginBottom: 16,
   },
   statCard: {

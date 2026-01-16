@@ -1,22 +1,20 @@
 /**
- * SP500 Day Trader Mobile App
- * Real-time trading signals for S&P 500 stocks
+ * Austin & Dave's Money Printer
+ * Self-contained S&P 500 day trading signal app
+ * No server required - all analysis runs directly on device
  */
 
 import React, { useEffect, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useColorScheme, Platform, Alert } from 'react-native';
+import { Platform, Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Ionicons } from '@expo/vector-icons';
-
-import { connectToServer, disconnectFromServer } from './src/services/socket';
-import { useStore } from './src/store';
 
 // Screens
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -112,8 +110,6 @@ function MainTabs() {
 }
 
 export default function App() {
-  const colorScheme = useColorScheme();
-  const { serverUrl, setConnected } = useStore();
   const notificationListener = useRef<Notifications.Subscription>();
   const responseListener = useRef<Notifications.Subscription>();
 
@@ -122,9 +118,6 @@ export default function App() {
     registerForPushNotificationsAsync().then((token) => {
       console.log('Push token:', token);
     });
-
-    // Connect to server
-    connectToServer(serverUrl);
 
     // Setup notification listeners
     notificationListener.current = Notifications.addNotificationReceivedListener(
@@ -142,7 +135,6 @@ export default function App() {
 
     // Cleanup
     return () => {
-      disconnectFromServer();
       if (notificationListener.current) {
         Notifications.removeNotificationSubscription(notificationListener.current);
       }
@@ -150,7 +142,7 @@ export default function App() {
         Notifications.removeNotificationSubscription(responseListener.current);
       }
     };
-  }, [serverUrl]);
+  }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
