@@ -14,8 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store';
-import { TradingSignal, SignalType, SignalStrength } from '../types';
-import { format } from 'date-fns';
+import { TradingSignal } from '../types';
 
 type FilterType = 'ALL' | 'BUY' | 'SELL';
 type StrengthFilter = 'ALL' | 'STRONG' | 'MODERATE' | 'WEAK';
@@ -46,6 +45,11 @@ export default function SignalsScreen({ navigation }: any) {
       return true;
     });
   }, [signals, filterType, strengthFilter, searchQuery]);
+
+  const formatTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
 
   const renderSignal = ({ item: signal }: { item: TradingSignal }) => (
     <TouchableOpacity
@@ -91,7 +95,7 @@ export default function SignalsScreen({ navigation }: any) {
           </View>
         </View>
         <Text style={styles.timeText}>
-          {format(new Date(signal.timestamp), 'HH:mm')}
+          {formatTime(signal.timestamp)}
         </Text>
       </View>
 
@@ -114,28 +118,28 @@ export default function SignalsScreen({ navigation }: any) {
         <View style={styles.priceItem}>
           <Text style={styles.priceLabel}>Target</Text>
           <Text style={[styles.priceValue, { color: '#22c55e' }]}>
-            ${signal.target1.toFixed(2)}
+            ${signal.takeProfit.toFixed(2)}
           </Text>
         </View>
       </View>
 
       <View style={styles.metricsRow}>
         <View style={styles.metric}>
-          <Text style={styles.metricLabel}>R:R</Text>
-          <Text style={styles.metricValue}>{signal.riskRewardRatio.toFixed(1)}:1</Text>
-        </View>
-        <View style={styles.metric}>
           <Text style={styles.metricLabel}>RSI</Text>
           <Text style={styles.metricValue}>{signal.indicators.rsi.toFixed(0)}</Text>
         </View>
         <View style={styles.metric}>
-          <Text style={styles.metricLabel}>VWAP</Text>
+          <Text style={styles.metricLabel}>MACD</Text>
           <Text style={[
             styles.metricValue,
-            { color: signal.indicators.vwapPosition === 'above' ? '#22c55e' : '#ef4444' }
+            { color: signal.indicators.macd > 0 ? '#22c55e' : '#ef4444' }
           ]}>
-            {signal.indicators.vwapPosition.toUpperCase()}
+            {signal.indicators.macd > 0 ? '+' : ''}{signal.indicators.macd.toFixed(3)}
           </Text>
+        </View>
+        <View style={styles.metric}>
+          <Text style={styles.metricLabel}>VWAP</Text>
+          <Text style={styles.metricValue}>${signal.indicators.vwap.toFixed(2)}</Text>
         </View>
         <View style={styles.confidenceContainer}>
           <Text style={styles.confidenceLabel}>Confidence</Text>
@@ -148,17 +152,8 @@ export default function SignalsScreen({ navigation }: any) {
               }
             ]} />
           </View>
-          <Text style={styles.confidenceValue}>{signal.confidence.toFixed(0)}%</Text>
+          <Text style={styles.confidenceValue}>{signal.confidence}%</Text>
         </View>
-      </View>
-
-      <View style={styles.reasonsContainer}>
-        {signal.reasons.slice(0, 2).map((reason, index) => (
-          <View key={index} style={styles.reasonItem}>
-            <Ionicons name="checkmark-circle" size={14} color="#22c55e" />
-            <Text style={styles.reasonText}>{reason}</Text>
-          </View>
-        ))}
       </View>
     </TouchableOpacity>
   );
@@ -258,7 +253,7 @@ export default function SignalsScreen({ navigation }: any) {
             <Ionicons name="flash-off" size={48} color="#64748b" />
             <Text style={styles.emptyText}>No signals match your filters</Text>
             <Text style={styles.emptySubtext}>
-              Try adjusting your filter criteria
+              Try adjusting your filter criteria or scan for new signals
             </Text>
           </View>
         }
@@ -429,7 +424,6 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
   },
   metric: {
     alignItems: 'center',
@@ -473,22 +467,6 @@ const styles = StyleSheet.create({
     width: 30,
     textAlign: 'right',
   },
-  reasonsContainer: {
-    borderTopWidth: 1,
-    borderTopColor: '#334155',
-    paddingTop: 12,
-  },
-  reasonItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  reasonText: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginLeft: 8,
-    flex: 1,
-  },
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 60,
@@ -503,5 +481,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontSize: 14,
     marginTop: 4,
+    textAlign: 'center',
   },
 });
