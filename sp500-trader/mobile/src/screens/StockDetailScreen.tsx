@@ -30,6 +30,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
   const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal, balance, positions, addPosition, sellShares, updatePosition, closePosition } = useStore();
   const [loading, setLoading] = useState(false);
   const [showTradeModal, setShowTradeModal] = useState(false);
+  const [showManualBuyModal, setShowManualBuyModal] = useState(false);
   const [showSellModal, setShowSellModal] = useState(false);
   const [showEditStopLoss, setShowEditStopLoss] = useState(false);
   const [shareQuantity, setShareQuantity] = useState('10');
@@ -38,6 +39,11 @@ export default function StockDetailScreen({ route, navigation }: any) {
   const [newStopLoss, setNewStopLoss] = useState('');
   const [newTakeProfit, setNewTakeProfit] = useState('');
   const [analyzeFeedback, setAnalyzeFeedback] = useState<string | null>(null);
+  // Manual buy inputs
+  const [manualBuyPrice, setManualBuyPrice] = useState('');
+  const [manualBuyQuantity, setManualBuyQuantity] = useState('10');
+  const [manualStopLoss, setManualStopLoss] = useState('');
+  const [manualTakeProfit, setManualTakeProfit] = useState('');
 
   const isInWatchlist = watchlist.includes(symbol);
   const stockSignals = signals.filter((s) => s.symbol === symbol);
@@ -224,6 +230,66 @@ export default function StockDetailScreen({ route, navigation }: any) {
     );
   };
 
+  const handleManualBuy = () => {
+    const price = parseFloat(manualBuyPrice);
+    const qty = parseInt(manualBuyQuantity);
+    const stopLoss = parseFloat(manualStopLoss);
+    const takeProfit = parseFloat(manualTakeProfit);
+
+    if (isNaN(price) || price <= 0) {
+      Alert.alert('Invalid Price', 'Please enter a valid buy price');
+      return;
+    }
+
+    if (isNaN(qty) || qty <= 0) {
+      Alert.alert('Invalid Quantity', 'Please enter a valid number of shares');
+      return;
+    }
+
+    if (isNaN(stopLoss) || stopLoss <= 0) {
+      Alert.alert('Invalid Stop Loss', 'Please enter a valid stop loss price');
+      return;
+    }
+
+    if (isNaN(takeProfit) || takeProfit <= 0) {
+      Alert.alert('Invalid Take Profit', 'Please enter a valid take profit price');
+      return;
+    }
+
+    const totalCost = price * qty;
+    if (totalCost > balance) {
+      Alert.alert('Insufficient Funds', `You need $${totalCost.toFixed(2)} but only have $${balance.toFixed(2)}`);
+      return;
+    }
+
+    if (existingPosition) {
+      Alert.alert('Position Exists', `You already have an open position in ${symbol}. Close it first.`);
+      return;
+    }
+
+    const position: Position = {
+      symbol: symbol,
+      type: 'LONG',
+      entry: price,
+      quantity: qty,
+      stopLoss: stopLoss,
+      target: takeProfit,
+      openedAt: new Date().toISOString(),
+      pnl: 0,
+      pnlPercent: 0,
+    };
+
+    addPosition(position);
+    setShowManualBuyModal(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+    Alert.alert(
+      'Trade Executed!',
+      `Bought ${qty} shares of ${symbol} at $${price.toFixed(2)}\n\nTotal: $${totalCost.toFixed(2)}\nStop Loss: $${stopLoss.toFixed(2)}\nTarget: $${takeProfit.toFixed(2)}`,
+      [{ text: 'OK' }]
+    );
+  };
+
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
@@ -255,7 +321,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
             </Text>
           </View>
         </View>
-        <View>
+        <View style={styles.headerButtons}>
           <TouchableOpacity
             style={styles.analyzeButton}
             onPress={handleAnalyze}
@@ -270,10 +336,19 @@ export default function StockDetailScreen({ route, navigation }: any) {
               </>
             )}
           </TouchableOpacity>
-          {analyzeFeedback && (
-            <Text style={styles.analyzeFeedback}>{analyzeFeedback}</Text>
+          {!existingPosition && (
+            <TouchableOpacity
+              style={styles.buyButton}
+              onPress={() => setShowManualBuyModal(true)}
+            >
+              <Ionicons name="cart" size={18} color="#fff" />
+              <Text style={styles.buyButtonText}>Buy</Text>
+            </TouchableOpacity>
           )}
         </View>
+        {analyzeFeedback && (
+          <Text style={styles.analyzeFeedback}>{analyzeFeedback}</Text>
+        )}
       </View>
 
       {/* Your Position Card */}
@@ -787,6 +862,107 @@ export default function StockDetailScreen({ route, navigation }: any) {
           </View>
         </View>
       </Modal>
+
+      {/* Manual Buy Modal */}
+      <Modal
+        visible={showManualBuyModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowManualBuyModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.tradeModal}>
+            <View style={styles.tradeModalHeader}>
+              <Text style={styles.tradeModalTitle}>Buy {symbol}</Text>
+              <TouchableOpacity onPress={() => setShowManualBuyModal(false)}>
+                <Ionicons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.tradeTypeBadge, { backgroundColor: '#22c55e20' }]}>
+              <Ionicons name="trending-up" size={24} color="#22c55e" />
+              <Text style={[styles.tradeTypeText, { color: '#22c55e' }]}>
+                BUY {symbol}
+              </Text>
+            </View>
+
+            <View style={styles.quantitySection}>
+              <Text style={styles.quantityLabel}>Buy Price (per share)</Text>
+              <View style={styles.priceInputContainer}>
+                <Text style={styles.dollarPrefix}>$</Text>
+                <TextInput
+                  style={styles.priceInput}
+                  value={manualBuyPrice}
+                  onChangeText={setManualBuyPrice}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  placeholderTextColor="#64748b"
+                />
+              </View>
+            </View>
+
+            <View style={styles.quantitySection}>
+              <Text style={styles.quantityLabel}>Number of Shares</Text>
+              <TextInput
+                style={styles.quantityInput}
+                value={manualBuyQuantity}
+                onChangeText={setManualBuyQuantity}
+                keyboardType="numeric"
+                placeholder="Enter quantity"
+                placeholderTextColor="#64748b"
+              />
+              <Text style={styles.totalCost}>
+                Total Cost: ${(parseFloat(manualBuyQuantity || '0') * parseFloat(manualBuyPrice || '0')).toFixed(2)}
+              </Text>
+              <Text style={styles.availableBalance}>
+                Available: ${balance.toFixed(2)}
+              </Text>
+            </View>
+
+            <View style={styles.quantitySection}>
+              <Text style={styles.quantityLabel}>Stop Loss Price</Text>
+              <View style={styles.priceInputContainer}>
+                <Text style={styles.dollarPrefix}>$</Text>
+                <TextInput
+                  style={styles.priceInput}
+                  value={manualStopLoss}
+                  onChangeText={setManualStopLoss}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  placeholderTextColor="#64748b"
+                />
+              </View>
+            </View>
+
+            <View style={styles.quantitySection}>
+              <Text style={styles.quantityLabel}>Take Profit Price</Text>
+              <View style={styles.priceInputContainer}>
+                <Text style={styles.dollarPrefix}>$</Text>
+                <TextInput
+                  style={styles.priceInput}
+                  value={manualTakeProfit}
+                  onChangeText={setManualTakeProfit}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  placeholderTextColor="#64748b"
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.executeButton, { backgroundColor: '#22c55e' }]}
+              onPress={handleManualBuy}
+            >
+              <Ionicons name="arrow-up-circle" size={20} color="#fff" />
+              <Text style={styles.executeButtonText}>Execute Buy Order</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.paperTradingNote}>
+              This is paper trading - no real money involved
+            </Text>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -827,6 +1003,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginLeft: 4,
   },
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   analyzeButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -836,6 +1017,20 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   analyzeButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  buyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#22c55e',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  buyButtonText: {
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',
