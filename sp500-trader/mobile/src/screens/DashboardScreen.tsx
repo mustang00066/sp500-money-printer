@@ -20,7 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { useStore } from '../store';
-import { TradingSignal } from '../types';
+import { TradingSignal, Position } from '../types';
 import { scanMarket, getEngineState } from '../services/signalEngine';
 import { isMarketOpen, WATCHLIST_STOCKS } from '../services/marketData';
 
@@ -42,6 +42,8 @@ export default function DashboardScreen({ navigation }: any) {
     addSignal,
     setStats,
     notificationSettings,
+    positions,
+    closePosition,
   } = useStore();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -225,6 +227,27 @@ export default function DashboardScreen({ navigation }: any) {
         </Text>
       </View>
 
+      {/* Open Positions */}
+      {positions.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Open Positions</Text>
+            <Text style={styles.positionCount}>{positions.length} active</Text>
+          </View>
+          {positions.map((position, index) => (
+            <PositionCard
+              key={`${position.symbol}-${index}`}
+              position={position}
+              onClose={() => {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                closePosition(position.symbol);
+              }}
+              onPress={() => navigation.navigate('StockDetail', { symbol: position.symbol })}
+            />
+          ))}
+        </View>
+      )}
+
       {/* Recent Signals */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -325,6 +348,54 @@ function SignalCard({ signal, onPress }: { signal: TradingSignal; onPress: () =>
             }
           ]} />
         </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// Position Card Component
+function PositionCard({ position, onClose, onPress }: { position: Position; onClose: () => void; onPress: () => void }) {
+  const isLong = position.type === 'LONG';
+
+  return (
+    <TouchableOpacity style={styles.positionCard} onPress={onPress}>
+      <View style={styles.positionLeft}>
+        <View style={[
+          styles.positionBadge,
+          { backgroundColor: isLong ? '#22c55e20' : '#ef444420' }
+        ]}>
+          <Ionicons
+            name={isLong ? 'arrow-up' : 'arrow-down'}
+            size={16}
+            color={isLong ? '#22c55e' : '#ef4444'}
+          />
+        </View>
+        <View>
+          <Text style={styles.positionSymbol}>{position.symbol}</Text>
+          <Text style={styles.positionDetails}>
+            {position.quantity} shares @ ${position.entry.toFixed(2)}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.positionRight}>
+        <Text style={[
+          styles.positionType,
+          { color: isLong ? '#22c55e' : '#ef4444' }
+        ]}>
+          {position.type}
+        </Text>
+        <Text style={styles.positionValue}>
+          ${(position.entry * position.quantity).toFixed(2)}
+        </Text>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+        >
+          <Text style={styles.closeButtonText}>Close</Text>
+        </TouchableOpacity>
       </View>
     </TouchableOpacity>
   );
@@ -573,5 +644,66 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
     lineHeight: 18,
+  },
+  positionCount: {
+    color: '#22c55e',
+    fontSize: 14,
+  },
+  positionCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#1e293b',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+  },
+  positionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  positionBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  positionSymbol: {
+    color: '#f1f5f9',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  positionDetails: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  positionRight: {
+    alignItems: 'flex-end',
+  },
+  positionType: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  positionValue: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    marginTop: 2,
+  },
+  closeButton: {
+    backgroundColor: '#ef444420',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 4,
+    marginTop: 6,
+  },
+  closeButtonText: {
+    color: '#ef4444',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

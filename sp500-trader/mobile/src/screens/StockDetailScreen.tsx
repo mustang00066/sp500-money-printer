@@ -1,6 +1,7 @@
 /**
  * Stock Detail Screen
  * View detailed analysis and signals for a specific stock
+ * Execute paper trades from signals
  */
 
 import React, { useState, useEffect } from 'react';
@@ -12,22 +13,30 @@ import {
   TouchableOpacity,
   Dimensions,
   ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useStore } from '../store';
 import { analyzeSymbol } from '../services/signalEngine';
-import { TradingSignal } from '../types';
+import { TradingSignal, Position } from '../types';
 
 const { width } = Dimensions.get('window');
 
 export default function StockDetailScreen({ route, navigation }: any) {
   const { symbol } = route.params;
-  const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal } = useStore();
+  const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal, balance, positions, addPosition } = useStore();
   const [loading, setLoading] = useState(false);
+  const [showTradeModal, setShowTradeModal] = useState(false);
+  const [shareQuantity, setShareQuantity] = useState('10');
+  const [analyzeFeedback, setAnalyzeFeedback] = useState<string | null>(null);
 
   const isInWatchlist = watchlist.includes(symbol);
   const stockSignals = signals.filter((s) => s.symbol === symbol);
   const latestSignal = stockSignals[0];
+  const existingPosition = positions.find(p => p.symbol === symbol);
 
   useEffect(() => {
     navigation.setOptions({
@@ -54,14 +63,69 @@ export default function StockDetailScreen({ route, navigation }: any) {
 
   const handleAnalyze = async () => {
     setLoading(true);
+    setAnalyzeFeedback(null);
     try {
       const newSignals = await analyzeSymbol(symbol);
-      newSignals.forEach(signal => addSignal(signal));
+      if (newSignals.length > 0) {
+        newSignals.forEach(signal => addSignal(signal));
+        setAnalyzeFeedback(`Found ${newSignals.length} signal${newSignals.length > 1 ? 's' : ''}!`);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } else {
+        setAnalyzeFeedback('No signals found');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      }
+      // Clear feedback after 3 seconds
+      setTimeout(() => setAnalyzeFeedback(null), 3000);
     } catch (error) {
       console.error('Analysis error:', error);
+      setAnalyzeFeedback('Analysis failed');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleExecuteTrade = () => {
+    if (!latestSignal) return;
+
+    const qty = parseInt(shareQuantity);
+    if (isNaN(qty) || qty <= 0) {
+      Alert.alert('Invalid Quantity', 'Please enter a valid number of shares');
+      return;
+    }
+
+    const totalCost = latestSignal.entry * qty;
+    if (totalCost > balance) {
+      Alert.alert('Insufficient Funds', `You need $${totalCost.toFixed(2)} but only have $${balance.toFixed(2)}`);
+      return;
+    }
+
+    if (existingPosition) {
+      Alert.alert('Position Exists', `You already have an open position in ${symbol}. Close it first.`);
+      return;
+    }
+
+    const position: Position = {
+      symbol: symbol,
+      type: latestSignal.type === 'BUY' ? 'LONG' : 'SHORT',
+      entry: latestSignal.entry,
+      quantity: qty,
+      stopLoss: latestSignal.stopLoss,
+      target: latestSignal.takeProfit,
+      openedAt: new Date().toISOString(),
+      pnl: 0,
+      pnlPercent: 0,
+    };
+
+    addPosition(position);
+    setShowTradeModal(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+    Alert.alert(
+      'Trade Executed!',
+      `${latestSignal.type} ${qty} shares of ${symbol} at $${latestSignal.entry.toFixed(2)}\n\nTotal: $${totalCost.toFixed(2)}\nStop Loss: $${latestSignal.stopLoss.toFixed(2)}\nTarget: $${latestSignal.takeProfit.toFixed(2)}`,
+      [{ text: 'OK' }]
+    );
   };
 
   const formatTime = (timestamp: number) => {
@@ -95,37 +159,48 @@ export default function StockDetailScreen({ route, navigation }: any) {
             </Text>
           </View>
         </View>
-        <TouchableOpacity
-          style={styles.analyzeButton}
-          onPress={handleAnalyze}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <>
-              <Ionicons name="analytics" size={18} color="#fff" />
-              <Text style={styles.analyzeButtonText}>Analyze</Text>
-            </>
+        <View>
+          <TouchableOpacity
+            style={styles.analyzeButton}
+            onPress={handleAnalyze}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="analytics" size={18} color="#fff" />
+                <Text style={styles.analyzeButtonText}>Analyze</Text>
+              </>
+            )}
+          </TouchableOpacity>
+          {analyzeFeedback && (
+            <Text style={styles.analyzeFeedback}>{analyzeFeedback}</Text>
           )}
-        </TouchableOpacity>
+        </View>
       </View>
 
       {/* Latest Signal Card */}
       {latestSignal ? (
         <View style={styles.signalCard}>
           <View style={styles.signalHeader}>
-            <View style={[
-              styles.signalBadge,
-              { backgroundColor: latestSignal.type === 'BUY' ? '#22c55e' : '#ef4444' }
-            ]}>
+            <TouchableOpacity
+              style={[
+                styles.signalBadge,
+                { backgroundColor: latestSignal.type === 'BUY' ? '#22c55e' : '#ef4444' }
+              ]}
+              onPress={() => setShowTradeModal(true)}
+              disabled={!!existingPosition}
+            >
               <Ionicons
                 name={latestSignal.type === 'BUY' ? 'trending-up' : 'trending-down'}
                 size={18}
                 color="#fff"
               />
-              <Text style={styles.signalBadgeText}>{latestSignal.type}</Text>
-            </View>
+              <Text style={styles.signalBadgeText}>
+                {existingPosition ? 'IN POSITION' : `TAP TO ${latestSignal.type}`}
+              </Text>
+            </TouchableOpacity>
             <Text style={styles.signalTime}>
               {formatTime(latestSignal.timestamp)}
             </Text>
@@ -268,6 +343,104 @@ export default function StockDetailScreen({ route, navigation }: any) {
       )}
 
       <View style={{ height: 40 }} />
+
+      {/* Trade Execution Modal */}
+      <Modal
+        visible={showTradeModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowTradeModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.tradeModal}>
+            <View style={styles.tradeModalHeader}>
+              <Text style={styles.tradeModalTitle}>Execute Trade</Text>
+              <TouchableOpacity onPress={() => setShowTradeModal(false)}>
+                <Ionicons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            {latestSignal && (
+              <>
+                <View style={[
+                  styles.tradeTypeBadge,
+                  { backgroundColor: latestSignal.type === 'BUY' ? '#22c55e20' : '#ef444420' }
+                ]}>
+                  <Ionicons
+                    name={latestSignal.type === 'BUY' ? 'trending-up' : 'trending-down'}
+                    size={24}
+                    color={latestSignal.type === 'BUY' ? '#22c55e' : '#ef4444'}
+                  />
+                  <Text style={[
+                    styles.tradeTypeText,
+                    { color: latestSignal.type === 'BUY' ? '#22c55e' : '#ef4444' }
+                  ]}>
+                    {latestSignal.type} {symbol}
+                  </Text>
+                </View>
+
+                <View style={styles.tradeDetails}>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Entry Price</Text>
+                    <Text style={styles.tradeDetailValue}>${latestSignal.entry.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Stop Loss</Text>
+                    <Text style={[styles.tradeDetailValue, { color: '#ef4444' }]}>
+                      ${latestSignal.stopLoss.toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Take Profit</Text>
+                    <Text style={[styles.tradeDetailValue, { color: '#22c55e' }]}>
+                      ${latestSignal.takeProfit.toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.quantitySection}>
+                  <Text style={styles.quantityLabel}>Number of Shares</Text>
+                  <TextInput
+                    style={styles.quantityInput}
+                    value={shareQuantity}
+                    onChangeText={setShareQuantity}
+                    keyboardType="numeric"
+                    placeholder="Enter quantity"
+                    placeholderTextColor="#64748b"
+                  />
+                  <Text style={styles.totalCost}>
+                    Total Cost: ${(parseFloat(shareQuantity || '0') * latestSignal.entry).toFixed(2)}
+                  </Text>
+                  <Text style={styles.availableBalance}>
+                    Available: ${balance.toFixed(2)}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.executeButton,
+                    { backgroundColor: latestSignal.type === 'BUY' ? '#22c55e' : '#ef4444' }
+                  ]}
+                  onPress={handleExecuteTrade}
+                >
+                  <Ionicons
+                    name={latestSignal.type === 'BUY' ? 'arrow-up-circle' : 'arrow-down-circle'}
+                    size={20}
+                    color="#fff"
+                  />
+                  <Text style={styles.executeButtonText}>
+                    Execute {latestSignal.type} Order
+                  </Text>
+                </TouchableOpacity>
+
+                <Text style={styles.paperTradingNote}>
+                  This is paper trading - no real money involved
+                </Text>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -516,5 +689,116 @@ const styles = StyleSheet.create({
     color: '#f1f5f9',
     fontSize: 14,
     fontWeight: '600',
+  },
+  analyzeFeedback: {
+    color: '#22c55e',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'flex-end',
+  },
+  tradeModal: {
+    backgroundColor: '#1e293b',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 40,
+  },
+  tradeModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  tradeModalTitle: {
+    color: '#f1f5f9',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  tradeTypeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 20,
+  },
+  tradeTypeText: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginLeft: 12,
+  },
+  tradeDetails: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  tradeDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+  },
+  tradeDetailLabel: {
+    color: '#64748b',
+    fontSize: 14,
+  },
+  tradeDetailValue: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  quantitySection: {
+    marginBottom: 20,
+  },
+  quantityLabel: {
+    color: '#64748b',
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  quantityInput: {
+    backgroundColor: '#0f172a',
+    borderRadius: 8,
+    padding: 16,
+    color: '#f1f5f9',
+    fontSize: 18,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  totalCost: {
+    color: '#f1f5f9',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  availableBalance: {
+    color: '#64748b',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  executeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  executeButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginLeft: 8,
+  },
+  paperTradingNote: {
+    color: '#64748b',
+    fontSize: 11,
+    textAlign: 'center',
   },
 });

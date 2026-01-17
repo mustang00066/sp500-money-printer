@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   Alert,
   Modal,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store';
@@ -28,9 +29,21 @@ export default function SettingsScreen() {
   } = useStore();
 
   const [showStrategyInfo, setShowStrategyInfo] = useState(false);
+  const [isEditingBalance, setIsEditingBalance] = useState(false);
+  const [balanceInput, setBalanceInput] = useState(balance.toString());
 
   const strengthOptions: SignalStrength[] = ['WEAK', 'MODERATE', 'STRONG'];
   const confidenceOptions = [50, 60, 70, 80];
+
+  const handleSaveBalance = () => {
+    const newBalance = parseFloat(balanceInput.replace(/,/g, ''));
+    if (isNaN(newBalance) || newBalance < 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid positive number');
+      return;
+    }
+    updateBalance(newBalance - balance);
+    setIsEditingBalance(false);
+  };
 
   const handleResetBalance = () => {
     Alert.alert(
@@ -40,7 +53,10 @@ export default function SettingsScreen() {
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Reset',
-          onPress: () => updateBalance(10000 - balance),
+          onPress: () => {
+            updateBalance(10000 - balance);
+            setBalanceInput('10000');
+          },
           style: 'destructive'
         },
       ]
@@ -219,11 +235,48 @@ export default function SettingsScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <Text style={styles.settingLabel}>Current Balance</Text>
-              <Text style={styles.balanceValue}>${balance.toLocaleString()}</Text>
+              {isEditingBalance ? (
+                <View style={styles.balanceEditContainer}>
+                  <Text style={styles.dollarSign}>$</Text>
+                  <TextInput
+                    style={styles.balanceInput}
+                    value={balanceInput}
+                    onChangeText={setBalanceInput}
+                    keyboardType="numeric"
+                    autoFocus
+                    selectTextOnFocus
+                  />
+                </View>
+              ) : (
+                <TouchableOpacity onPress={() => {
+                  setBalanceInput(balance.toString());
+                  setIsEditingBalance(true);
+                }}>
+                  <Text style={styles.balanceValue}>${balance.toLocaleString()}</Text>
+                  <Text style={styles.tapToEdit}>Tap to edit</Text>
+                </TouchableOpacity>
+              )}
             </View>
-            <TouchableOpacity style={styles.resetButton} onPress={handleResetBalance}>
-              <Ionicons name="refresh" size={20} color="#f59e0b" />
-            </TouchableOpacity>
+            {isEditingBalance ? (
+              <View style={styles.balanceActions}>
+                <TouchableOpacity
+                  style={styles.cancelButton}
+                  onPress={() => setIsEditingBalance(false)}
+                >
+                  <Ionicons name="close" size={20} color="#ef4444" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.saveButton}
+                  onPress={handleSaveBalance}
+                >
+                  <Ionicons name="checkmark" size={20} color="#22c55e" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.resetButton} onPress={handleResetBalance}>
+                <Ionicons name="refresh" size={20} color="#f59e0b" />
+              </TouchableOpacity>
+            )}
           </View>
 
           <View style={styles.divider} />
@@ -477,6 +530,43 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     marginTop: 2,
+  },
+  tapToEdit: {
+    color: '#64748b',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  balanceEditContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  dollarSign: {
+    color: '#22c55e',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  balanceInput: {
+    color: '#22c55e',
+    fontSize: 18,
+    fontWeight: 'bold',
+    minWidth: 100,
+    padding: 0,
+    marginLeft: 2,
+  },
+  balanceActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  cancelButton: {
+    padding: 8,
+    backgroundColor: '#ef444420',
+    borderRadius: 8,
+  },
+  saveButton: {
+    padding: 8,
+    backgroundColor: '#22c55e20',
+    borderRadius: 8,
   },
   divider: {
     height: 1,
