@@ -27,16 +27,32 @@ const { width } = Dimensions.get('window');
 
 export default function StockDetailScreen({ route, navigation }: any) {
   const { symbol } = route.params;
-  const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal, balance, positions, addPosition } = useStore();
+  const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal, balance, positions, addPosition, sellShares, updatePosition, closePosition } = useStore();
   const [loading, setLoading] = useState(false);
   const [showTradeModal, setShowTradeModal] = useState(false);
+  const [showSellModal, setShowSellModal] = useState(false);
+  const [showEditStopLoss, setShowEditStopLoss] = useState(false);
   const [shareQuantity, setShareQuantity] = useState('10');
+  const [sellQuantity, setSellQuantity] = useState('');
+  const [sellPrice, setSellPrice] = useState('');
+  const [newStopLoss, setNewStopLoss] = useState('');
+  const [newTakeProfit, setNewTakeProfit] = useState('');
   const [analyzeFeedback, setAnalyzeFeedback] = useState<string | null>(null);
 
   const isInWatchlist = watchlist.includes(symbol);
   const stockSignals = signals.filter((s) => s.symbol === symbol);
   const latestSignal = stockSignals[0];
   const existingPosition = positions.find(p => p.symbol === symbol);
+
+  // Initialize sell modal values when position exists
+  useEffect(() => {
+    if (existingPosition) {
+      setSellQuantity(existingPosition.quantity.toString());
+      setSellPrice(existingPosition.entry.toFixed(2)); // Default to entry price, user can change
+      setNewStopLoss(existingPosition.stopLoss.toFixed(2));
+      setNewTakeProfit(existingPosition.target.toFixed(2));
+    }
+  }, [existingPosition]);
 
   useEffect(() => {
     navigation.setOptions({
@@ -128,6 +144,86 @@ export default function StockDetailScreen({ route, navigation }: any) {
     );
   };
 
+  const handleSellShares = () => {
+    if (!existingPosition) return;
+
+    const qty = parseInt(sellQuantity);
+    const price = parseFloat(sellPrice);
+
+    if (isNaN(qty) || qty <= 0) {
+      Alert.alert('Invalid Quantity', 'Please enter a valid number of shares to sell');
+      return;
+    }
+
+    if (qty > existingPosition.quantity) {
+      Alert.alert('Too Many Shares', `You only have ${existingPosition.quantity} shares to sell`);
+      return;
+    }
+
+    if (isNaN(price) || price <= 0) {
+      Alert.alert('Invalid Price', 'Please enter a valid sell price');
+      return;
+    }
+
+    const proceeds = qty * price;
+    const costBasis = qty * existingPosition.entry;
+    const profitLoss = proceeds - costBasis;
+    const isFullSell = qty >= existingPosition.quantity;
+
+    sellShares(symbol, qty, price);
+    setShowSellModal(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+    Alert.alert(
+      isFullSell ? 'Position Closed!' : 'Shares Sold!',
+      `Sold ${qty} shares at $${price.toFixed(2)}\n\nProceeds: $${proceeds.toFixed(2)}\nP&L: ${profitLoss >= 0 ? '+' : ''}$${profitLoss.toFixed(2)}`,
+      [{ text: 'OK' }]
+    );
+  };
+
+  const handleUpdateStopLoss = () => {
+    if (!existingPosition) return;
+
+    const stopLoss = parseFloat(newStopLoss);
+    const takeProfit = parseFloat(newTakeProfit);
+
+    if (isNaN(stopLoss) || stopLoss <= 0) {
+      Alert.alert('Invalid Stop Loss', 'Please enter a valid stop loss price');
+      return;
+    }
+
+    if (isNaN(takeProfit) || takeProfit <= 0) {
+      Alert.alert('Invalid Take Profit', 'Please enter a valid take profit price');
+      return;
+    }
+
+    updatePosition(symbol, { stopLoss, target: takeProfit });
+    setShowEditStopLoss(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+    Alert.alert('Position Updated!', `Stop Loss: $${stopLoss.toFixed(2)}\nTake Profit: $${takeProfit.toFixed(2)}`);
+  };
+
+  const handleClosePosition = () => {
+    if (!existingPosition) return;
+
+    Alert.alert(
+      'Close Position',
+      `Close your entire position of ${existingPosition.quantity} shares?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Close Position',
+          style: 'destructive',
+          onPress: () => {
+            closePosition(symbol);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          }
+        }
+      ]
+    );
+  };
+
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
@@ -179,6 +275,85 @@ export default function StockDetailScreen({ route, navigation }: any) {
           )}
         </View>
       </View>
+
+      {/* Your Position Card */}
+      {existingPosition && (
+        <View style={styles.positionCard}>
+          <View style={styles.positionHeader}>
+            <Text style={styles.positionTitle}>Your Position</Text>
+            <View style={[
+              styles.positionTypeBadge,
+              { backgroundColor: existingPosition.type === 'LONG' ? '#22c55e20' : '#ef444420' }
+            ]}>
+              <Ionicons
+                name={existingPosition.type === 'LONG' ? 'arrow-up' : 'arrow-down'}
+                size={14}
+                color={existingPosition.type === 'LONG' ? '#22c55e' : '#ef4444'}
+              />
+              <Text style={[
+                styles.positionTypeText,
+                { color: existingPosition.type === 'LONG' ? '#22c55e' : '#ef4444' }
+              ]}>
+                {existingPosition.type}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.positionDetails}>
+            <View style={styles.positionDetailRow}>
+              <Text style={styles.positionDetailLabel}>Shares</Text>
+              <Text style={styles.positionDetailValue}>{existingPosition.quantity}</Text>
+            </View>
+            <View style={styles.positionDetailRow}>
+              <Text style={styles.positionDetailLabel}>Entry Price</Text>
+              <Text style={styles.positionDetailValue}>${existingPosition.entry.toFixed(2)}</Text>
+            </View>
+            <View style={styles.positionDetailRow}>
+              <Text style={styles.positionDetailLabel}>Total Value</Text>
+              <Text style={styles.positionDetailValue}>
+                ${(existingPosition.quantity * existingPosition.entry).toFixed(2)}
+              </Text>
+            </View>
+            <View style={styles.positionDetailRow}>
+              <Text style={styles.positionDetailLabel}>Stop Loss</Text>
+              <Text style={[styles.positionDetailValue, { color: '#ef4444' }]}>
+                ${existingPosition.stopLoss.toFixed(2)}
+              </Text>
+            </View>
+            <View style={styles.positionDetailRow}>
+              <Text style={styles.positionDetailLabel}>Take Profit</Text>
+              <Text style={[styles.positionDetailValue, { color: '#22c55e' }]}>
+                ${existingPosition.target.toFixed(2)}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.positionActions}>
+            <TouchableOpacity
+              style={styles.sellButton}
+              onPress={() => setShowSellModal(true)}
+            >
+              <Ionicons name="cash-outline" size={18} color="#fff" />
+              <Text style={styles.sellButtonText}>Sell Shares</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.editStopLossButton}
+              onPress={() => setShowEditStopLoss(true)}
+            >
+              <Ionicons name="create-outline" size={18} color="#3b82f6" />
+              <Text style={styles.editStopLossText}>Edit SL/TP</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.closePositionButton}
+              onPress={handleClosePosition}
+            >
+              <Ionicons name="close-circle-outline" size={18} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Latest Signal Card */}
       {latestSignal ? (
@@ -436,6 +611,177 @@ export default function StockDetailScreen({ route, navigation }: any) {
                 <Text style={styles.paperTradingNote}>
                   This is paper trading - no real money involved
                 </Text>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Sell Shares Modal */}
+      <Modal
+        visible={showSellModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowSellModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.tradeModal}>
+            <View style={styles.tradeModalHeader}>
+              <Text style={styles.tradeModalTitle}>Sell Shares</Text>
+              <TouchableOpacity onPress={() => setShowSellModal(false)}>
+                <Ionicons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            {existingPosition && (
+              <>
+                <View style={[styles.tradeTypeBadge, { backgroundColor: '#ef444420' }]}>
+                  <Ionicons name="trending-down" size={24} color="#ef4444" />
+                  <Text style={[styles.tradeTypeText, { color: '#ef4444' }]}>
+                    SELL {symbol}
+                  </Text>
+                </View>
+
+                <View style={styles.tradeDetails}>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Current Shares</Text>
+                    <Text style={styles.tradeDetailValue}>{existingPosition.quantity}</Text>
+                  </View>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Entry Price</Text>
+                    <Text style={styles.tradeDetailValue}>${existingPosition.entry.toFixed(2)}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.quantitySection}>
+                  <Text style={styles.quantityLabel}>Shares to Sell</Text>
+                  <TextInput
+                    style={styles.quantityInput}
+                    value={sellQuantity}
+                    onChangeText={setSellQuantity}
+                    keyboardType="numeric"
+                    placeholder="Enter quantity"
+                    placeholderTextColor="#64748b"
+                  />
+                </View>
+
+                <View style={styles.quantitySection}>
+                  <Text style={styles.quantityLabel}>Sell Price (per share)</Text>
+                  <View style={styles.priceInputContainer}>
+                    <Text style={styles.dollarPrefix}>$</Text>
+                    <TextInput
+                      style={styles.priceInput}
+                      value={sellPrice}
+                      onChangeText={setSellPrice}
+                      keyboardType="decimal-pad"
+                      placeholder="0.00"
+                      placeholderTextColor="#64748b"
+                    />
+                  </View>
+                  <Text style={styles.totalCost}>
+                    Total Proceeds: ${(parseFloat(sellQuantity || '0') * parseFloat(sellPrice || '0')).toFixed(2)}
+                  </Text>
+                  {parseFloat(sellQuantity || '0') > 0 && parseFloat(sellPrice || '0') > 0 && (
+                    <Text style={[
+                      styles.profitLossPreview,
+                      { color: parseFloat(sellPrice) >= existingPosition.entry ? '#22c55e' : '#ef4444' }
+                    ]}>
+                      P&L: {parseFloat(sellPrice) >= existingPosition.entry ? '+' : ''}
+                      ${((parseFloat(sellPrice) - existingPosition.entry) * parseFloat(sellQuantity)).toFixed(2)}
+                    </Text>
+                  )}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.executeButton, { backgroundColor: '#ef4444' }]}
+                  onPress={handleSellShares}
+                >
+                  <Ionicons name="arrow-down-circle" size={20} color="#fff" />
+                  <Text style={styles.executeButtonText}>
+                    Sell {sellQuantity} Share{parseInt(sellQuantity) !== 1 ? 's' : ''}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.sellAllButton}
+                  onPress={() => setSellQuantity(existingPosition.quantity.toString())}
+                >
+                  <Text style={styles.sellAllText}>Sell All ({existingPosition.quantity} shares)</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Edit Stop Loss / Take Profit Modal */}
+      <Modal
+        visible={showEditStopLoss}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowEditStopLoss(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.tradeModal}>
+            <View style={styles.tradeModalHeader}>
+              <Text style={styles.tradeModalTitle}>Edit Stop Loss / Take Profit</Text>
+              <TouchableOpacity onPress={() => setShowEditStopLoss(false)}>
+                <Ionicons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            {existingPosition && (
+              <>
+                <View style={styles.tradeDetails}>
+                  <View style={styles.tradeDetailRow}>
+                    <Text style={styles.tradeDetailLabel}>Entry Price</Text>
+                    <Text style={styles.tradeDetailValue}>${existingPosition.entry.toFixed(2)}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.quantitySection}>
+                  <Text style={styles.quantityLabel}>Stop Loss Price</Text>
+                  <View style={styles.priceInputContainer}>
+                    <Text style={styles.dollarPrefix}>$</Text>
+                    <TextInput
+                      style={styles.priceInput}
+                      value={newStopLoss}
+                      onChangeText={setNewStopLoss}
+                      keyboardType="decimal-pad"
+                      placeholder="0.00"
+                      placeholderTextColor="#64748b"
+                    />
+                  </View>
+                  <Text style={styles.riskAmount}>
+                    Risk: ${Math.abs(existingPosition.entry - parseFloat(newStopLoss || '0')).toFixed(2)} per share
+                  </Text>
+                </View>
+
+                <View style={styles.quantitySection}>
+                  <Text style={styles.quantityLabel}>Take Profit Price</Text>
+                  <View style={styles.priceInputContainer}>
+                    <Text style={styles.dollarPrefix}>$</Text>
+                    <TextInput
+                      style={styles.priceInput}
+                      value={newTakeProfit}
+                      onChangeText={setNewTakeProfit}
+                      keyboardType="decimal-pad"
+                      placeholder="0.00"
+                      placeholderTextColor="#64748b"
+                    />
+                  </View>
+                  <Text style={styles.rewardAmount}>
+                    Reward: ${Math.abs(parseFloat(newTakeProfit || '0') - existingPosition.entry).toFixed(2)} per share
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.executeButton, { backgroundColor: '#3b82f6' }]}
+                  onPress={handleUpdateStopLoss}
+                >
+                  <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                  <Text style={styles.executeButtonText}>Update Position</Text>
+                </TouchableOpacity>
               </>
             )}
           </View>
@@ -800,5 +1146,145 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontSize: 11,
     textAlign: 'center',
+  },
+  // Position Card Styles
+  positionCard: {
+    backgroundColor: '#1e293b',
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 16,
+    padding: 20,
+    borderLeftWidth: 4,
+    borderLeftColor: '#3b82f6',
+  },
+  positionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  positionTitle: {
+    color: '#f1f5f9',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  positionTypeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  positionTypeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  positionDetails: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  positionDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  positionDetailLabel: {
+    color: '#64748b',
+    fontSize: 14,
+  },
+  positionDetailValue: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  positionActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sellButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ef4444',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    flex: 1,
+    marginRight: 8,
+    justifyContent: 'center',
+  },
+  sellButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  editStopLossButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#3b82f620',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    marginRight: 8,
+  },
+  editStopLossText: {
+    color: '#3b82f6',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  closePositionButton: {
+    backgroundColor: '#ef444420',
+    padding: 10,
+    borderRadius: 8,
+  },
+  // Sell Modal Styles
+  priceInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+  },
+  dollarPrefix: {
+    color: '#22c55e',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  priceInput: {
+    flex: 1,
+    color: '#f1f5f9',
+    fontSize: 18,
+    fontWeight: '600',
+    paddingVertical: 16,
+    marginLeft: 4,
+  },
+  profitLossPreview: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  sellAllButton: {
+    padding: 12,
+    alignItems: 'center',
+  },
+  sellAllText: {
+    color: '#64748b',
+    fontSize: 14,
+  },
+  riskAmount: {
+    color: '#ef4444',
+    fontSize: 12,
+    marginTop: 8,
+  },
+  rewardAmount: {
+    color: '#22c55e',
+    fontSize: 12,
+    marginTop: 8,
   },
 });

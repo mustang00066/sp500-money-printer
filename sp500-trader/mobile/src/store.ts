@@ -47,6 +47,8 @@ interface AppState {
   setNotificationSettings: (settings: Partial<NotificationSettings>) => void;
   addPosition: (position: Position) => void;
   closePosition: (symbol: string) => void;
+  sellShares: (symbol: string, quantity: number, sellPrice: number) => void;
+  updatePosition: (symbol: string, updates: Partial<Position>) => void;
   updateBalance: (amount: number) => void;
   clearSignals: () => void;
 }
@@ -136,6 +138,44 @@ export const useStore = create<AppState>((set, get) => ({
         todayPnL: state.todayPnL + position.pnl,
       };
     }),
+
+  sellShares: (symbol, quantity, sellPrice) =>
+    set((state) => {
+      const position = state.positions.find((p) => p.symbol === symbol);
+      if (!position) return state;
+
+      const sharesToSell = Math.min(quantity, position.quantity);
+      const saleProceeds = sharesToSell * sellPrice;
+      const costBasis = sharesToSell * position.entry;
+      const profitLoss = saleProceeds - costBasis;
+
+      if (sharesToSell >= position.quantity) {
+        // Closing entire position
+        return {
+          positions: state.positions.filter((p) => p.symbol !== symbol),
+          balance: state.balance + saleProceeds,
+          todayPnL: state.todayPnL + profitLoss,
+        };
+      } else {
+        // Partial sell
+        return {
+          positions: state.positions.map((p) =>
+            p.symbol === symbol
+              ? { ...p, quantity: p.quantity - sharesToSell, pnl: p.pnl + profitLoss }
+              : p
+          ),
+          balance: state.balance + saleProceeds,
+          todayPnL: state.todayPnL + profitLoss,
+        };
+      }
+    }),
+
+  updatePosition: (symbol, updates) =>
+    set((state) => ({
+      positions: state.positions.map((p) =>
+        p.symbol === symbol ? { ...p, ...updates } : p
+      ),
+    })),
 
   updateBalance: (amount) =>
     set((state) => ({
