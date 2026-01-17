@@ -1,6 +1,6 @@
 /**
  * Settings Screen
- * Configure app preferences and notifications
+ * Configure app preferences, notifications, and view strategy info
  */
 
 import React, { useState } from 'react';
@@ -11,98 +11,71 @@ import {
   ScrollView,
   Switch,
   TouchableOpacity,
-  TextInput,
   Alert,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store';
-import { connectToServer, disconnectFromServer } from '../services/socket';
 import { SignalStrength } from '../types';
 
 export default function SettingsScreen() {
   const {
     notificationSettings,
     setNotificationSettings,
-    serverUrl,
-    setServerUrl,
-    isConnected,
     balance,
+    updateBalance,
+    clearSignals,
   } = useStore();
 
-  const [editingServer, setEditingServer] = useState(false);
-  const [tempServerUrl, setTempServerUrl] = useState(serverUrl);
-
-  const handleSaveServer = () => {
-    setServerUrl(tempServerUrl);
-    disconnectFromServer();
-    connectToServer(tempServerUrl);
-    setEditingServer(false);
-  };
+  const [showStrategyInfo, setShowStrategyInfo] = useState(false);
 
   const strengthOptions: SignalStrength[] = ['WEAK', 'MODERATE', 'STRONG'];
   const confidenceOptions = [50, 60, 70, 80];
 
+  const handleResetBalance = () => {
+    Alert.alert(
+      'Reset Balance',
+      'Reset paper trading balance to $10,000?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          onPress: () => updateBalance(10000 - balance),
+          style: 'destructive'
+        },
+      ]
+    );
+  };
+
+  const handleClearSignals = () => {
+    Alert.alert(
+      'Clear Signals',
+      'Clear all saved signals?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          onPress: () => clearSignals(),
+          style: 'destructive'
+        },
+      ]
+    );
+  };
+
   return (
     <ScrollView style={styles.container}>
-      {/* Connection Settings */}
+      {/* App Mode */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Connection</Text>
+        <Text style={styles.sectionTitle}>App Mode</Text>
         <View style={styles.card}>
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
-              <Text style={styles.settingLabel}>Server Status</Text>
-              <Text style={styles.settingValue}>
-                {isConnected ? 'Connected' : 'Disconnected'}
+              <Text style={styles.settingLabel}>Self-Contained Mode</Text>
+              <Text style={styles.settingDescription}>
+                All analysis runs directly on your device
               </Text>
             </View>
-            <View style={[
-              styles.statusIndicator,
-              { backgroundColor: isConnected ? '#22c55e' : '#ef4444' }
-            ]} />
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingLabel}>Server URL</Text>
-              {editingServer ? (
-                <TextInput
-                  style={styles.serverInput}
-                  value={tempServerUrl}
-                  onChangeText={setTempServerUrl}
-                  placeholder="http://localhost:3000"
-                  placeholderTextColor="#64748b"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              ) : (
-                <Text style={styles.settingValue}>{serverUrl}</Text>
-              )}
-            </View>
-            {editingServer ? (
-              <View style={styles.editActions}>
-                <TouchableOpacity
-                  style={styles.cancelButton}
-                  onPress={() => {
-                    setEditingServer(false);
-                    setTempServerUrl(serverUrl);
-                  }}
-                >
-                  <Ionicons name="close" size={20} color="#ef4444" />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.saveButton}
-                  onPress={handleSaveServer}
-                >
-                  <Ionicons name="checkmark" size={20} color="#22c55e" />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity onPress={() => setEditingServer(true)}>
-                <Ionicons name="pencil" size={20} color="#64748b" />
-              </TouchableOpacity>
-            )}
+            <View style={[styles.statusIndicator, { backgroundColor: '#22c55e' }]} />
           </View>
         </View>
       </View>
@@ -115,7 +88,7 @@ export default function SettingsScreen() {
             <View style={styles.settingInfo}>
               <Text style={styles.settingLabel}>Push Notifications</Text>
               <Text style={styles.settingDescription}>
-                Receive instant alerts for new signals
+                Receive alerts for new signals
               </Text>
             </View>
             <Switch
@@ -248,23 +221,39 @@ export default function SettingsScreen() {
               <Text style={styles.settingLabel}>Current Balance</Text>
               <Text style={styles.balanceValue}>${balance.toLocaleString()}</Text>
             </View>
-            <TouchableOpacity
-              style={styles.resetButton}
-              onPress={() => {
-                Alert.alert(
-                  'Reset Balance',
-                  'Reset paper trading balance to $10,000?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Reset', onPress: () => {} },
-                  ]
-                );
-              }}
-            >
+            <TouchableOpacity style={styles.resetButton} onPress={handleResetBalance}>
               <Ionicons name="refresh" size={20} color="#f59e0b" />
             </TouchableOpacity>
           </View>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity style={styles.settingRow} onPress={handleClearSignals}>
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingLabel}>Clear All Signals</Text>
+              <Text style={styles.settingDescription}>
+                Remove all saved signal history
+              </Text>
+            </View>
+            <Ionicons name="trash-outline" size={20} color="#ef4444" />
+          </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Trading Strategies */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Trading Strategies</Text>
+        <TouchableOpacity style={styles.card} onPress={() => setShowStrategyInfo(true)}>
+          <View style={styles.settingRow}>
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingLabel}>Strategy Documentation</Text>
+              <Text style={styles.settingDescription}>
+                Learn how signals are generated
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#64748b" />
+          </View>
+        </TouchableOpacity>
       </View>
 
       {/* About */}
@@ -272,20 +261,30 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>About</Text>
         <View style={styles.card}>
           <View style={styles.settingRow}>
+            <Text style={styles.settingLabel}>App Name</Text>
+            <Text style={styles.settingValue}>Austin & Dave's Money Printer</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.settingRow}>
             <Text style={styles.settingLabel}>Version</Text>
             <Text style={styles.settingValue}>1.0.0</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>Strategies</Text>
-            <Text style={styles.settingValue}>7 Active</Text>
+            <Text style={styles.settingLabel}>Active Strategies</Text>
+            <Text style={styles.settingValue}>7</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.settingRow}>
+            <Text style={styles.settingLabel}>Stocks Monitored</Text>
+            <Text style={styles.settingValue}>45 S&P 500</Text>
           </View>
         </View>
       </View>
 
       {/* Disclaimer */}
       <View style={styles.disclaimer}>
-        <Ionicons name="information-circle" size={20} color="#f59e0b" />
+        <Ionicons name="warning" size={20} color="#f59e0b" />
         <Text style={styles.disclaimerText}>
           This app is for educational purposes only. Trading involves significant risk.
           5% daily returns are not realistic long-term. Never trade with money you
@@ -294,6 +293,135 @@ export default function SettingsScreen() {
       </View>
 
       <View style={{ height: 40 }} />
+
+      {/* Strategy Info Modal */}
+      <Modal
+        visible={showStrategyInfo}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowStrategyInfo(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Trading Strategies</Text>
+            <TouchableOpacity onPress={() => setShowStrategyInfo(false)}>
+              <Ionicons name="close" size={28} color="#f1f5f9" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            {/* Strategies */}
+            <Text style={styles.infoSectionTitle}>7 Active Strategies</Text>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>1. VWAP Bounce</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: Price near VWAP, above 50 EMA, RSI 40-70{'\n'}
+                SELL: Price near VWAP, below 50 EMA, RSI 30-60
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>2. Opening Range Breakout (ORB)</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: Price breaks above first 30-min high + 1.5x volume{'\n'}
+                SELL: Price breaks below first 30-min low + 1.5x volume
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>3. Momentum Ignition</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: RSI 50-70, MACD cross up, 2x volume surge{'\n'}
+                SELL: RSI 30-50, MACD cross down, 2x volume surge
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>4. Mean Reversion</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: Bollinger %B {'<'} 5%, RSI {'<'} 30, Stochastic {'<'} 20{'\n'}
+                SELL: Bollinger %B {'>'} 95%, RSI {'>'} 70, Stochastic {'>'} 80
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>5. Gap and Go</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: Gap up {'>'} 2%, price holding above open{'\n'}
+                SELL: Gap down {'>'} 2%, price holding below open
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>6. EMA Crossover</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: 9 EMA crosses above 21 EMA, price {'>'} 50 EMA{'\n'}
+                SELL: 9 EMA crosses below 21 EMA, price {'<'} 50 EMA
+              </Text>
+            </View>
+
+            <View style={styles.strategyCard}>
+              <Text style={styles.strategyName}>7. Support/Resistance Breakout</Text>
+              <Text style={styles.strategyDesc}>
+                BUY: Price breaks previous day high + volume confirm{'\n'}
+                SELL: Price breaks previous day low + volume confirm
+              </Text>
+            </View>
+
+            {/* Risk Management */}
+            <Text style={styles.infoSectionTitle}>Risk Management</Text>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoLabel}>Entry</Text>
+              <Text style={styles.infoValue}>Current price when signal triggers</Text>
+            </View>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoLabel}>Stop Loss</Text>
+              <Text style={styles.infoValue}>Entry ± 1.5 × ATR (volatility-based)</Text>
+            </View>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoLabel}>Take Profit</Text>
+              <Text style={styles.infoValue}>Entry ± 3 × ATR (2:1 reward/risk)</Text>
+            </View>
+
+            {/* Confidence */}
+            <Text style={styles.infoSectionTitle}>Confidence Score</Text>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoValue}>
+                Base: 50 points{'\n'}
+                +10: RSI confirms direction{'\n'}
+                +10: MACD histogram confirms{'\n'}
+                +10: EMA alignment (9 vs 21){'\n'}
+                +6-18: Strategy weight bonus{'\n\n'}
+                STRONG: 70%+{'\n'}
+                MODERATE: 55-69%{'\n'}
+                WEAK: Below 55%
+              </Text>
+            </View>
+
+            {/* Technical Indicators */}
+            <Text style={styles.infoSectionTitle}>Technical Indicators Used</Text>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoValue}>
+                • RSI (14-period) - Momentum{'\n'}
+                • MACD (12/26/9) - Trend{'\n'}
+                • EMA (9, 21, 50, 200) - Moving Averages{'\n'}
+                • Bollinger Bands (20, 2σ) - Volatility{'\n'}
+                • VWAP - Intraday fair value{'\n'}
+                • ATR (14-period) - Volatility{'\n'}
+                • Stochastic (14, 3) - Overbought/Oversold
+              </Text>
+            </View>
+
+            <View style={{ height: 40 }} />
+          </ScrollView>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -343,7 +471,6 @@ const styles = StyleSheet.create({
   settingValue: {
     color: '#94a3b8',
     fontSize: 14,
-    marginTop: 2,
   },
   balanceValue: {
     color: '#22c55e',
@@ -360,25 +487,6 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-  },
-  serverInput: {
-    color: '#f1f5f9',
-    fontSize: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#334155',
-    paddingVertical: 4,
-    marginTop: 4,
-    minWidth: 200,
-  },
-  editActions: {
-    flexDirection: 'row',
-  },
-  cancelButton: {
-    padding: 8,
-    marginRight: 8,
-  },
-  saveButton: {
-    padding: 8,
   },
   resetButton: {
     padding: 8,
@@ -421,5 +529,68 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginLeft: 12,
     lineHeight: 18,
+  },
+  // Modal styles
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#0f172a',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#334155',
+  },
+  modalTitle: {
+    color: '#f1f5f9',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  infoSectionTitle: {
+    color: '#22c55e',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 20,
+    marginBottom: 12,
+  },
+  strategyCard: {
+    backgroundColor: '#1e293b',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  strategyName: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  strategyDesc: {
+    color: '#94a3b8',
+    fontSize: 12,
+    lineHeight: 20,
+  },
+  infoCard: {
+    backgroundColor: '#1e293b',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  infoLabel: {
+    color: '#22c55e',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  infoValue: {
+    color: '#94a3b8',
+    fontSize: 13,
+    lineHeight: 22,
   },
 });

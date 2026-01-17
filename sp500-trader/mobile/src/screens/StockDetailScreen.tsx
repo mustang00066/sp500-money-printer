@@ -15,16 +15,15 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store';
-import { requestAnalysis } from '../services/socket';
+import { analyzeSymbol } from '../services/signalEngine';
 import { TradingSignal } from '../types';
 
 const { width } = Dimensions.get('window');
 
 export default function StockDetailScreen({ route, navigation }: any) {
   const { symbol } = route.params;
-  const { signals, watchlist, addToWatchlist, removeFromWatchlist } = useStore();
+  const { signals, watchlist, addToWatchlist, removeFromWatchlist, addSignal } = useStore();
   const [loading, setLoading] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState<TradingSignal[] | null>(null);
 
   const isInWatchlist = watchlist.includes(symbol);
   const stockSignals = signals.filter((s) => s.symbol === symbol);
@@ -53,13 +52,24 @@ export default function StockDetailScreen({ route, navigation }: any) {
     });
   }, [isInWatchlist, symbol]);
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     setLoading(true);
-    requestAnalysis(symbol);
-    // Simulated response after 2 seconds
-    setTimeout(() => {
+    try {
+      const newSignals = await analyzeSymbol(symbol);
+      newSignals.forEach(signal => addSignal(signal));
+    } catch (error) {
+      console.error('Analysis error:', error);
+    } finally {
       setLoading(false);
-    }, 2000);
+    }
+  };
+
+  const formatTime = (timestamp: number) => {
+    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatDateTime = (timestamp: number) => {
+    return new Date(timestamp).toLocaleString();
   };
 
   return (
@@ -117,7 +127,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
               <Text style={styles.signalBadgeText}>{latestSignal.type}</Text>
             </View>
             <Text style={styles.signalTime}>
-              {new Date(latestSignal.timestamp).toLocaleTimeString()}
+              {formatTime(latestSignal.timestamp)}
             </Text>
           </View>
 
@@ -136,31 +146,25 @@ export default function StockDetailScreen({ route, navigation }: any) {
               </Text>
             </View>
             <View style={styles.priceLevel}>
-              <Text style={styles.priceLevelLabel}>Target 1</Text>
+              <Text style={styles.priceLevelLabel}>Take Profit</Text>
               <Text style={[styles.priceLevelValue, { color: '#22c55e' }]}>
-                ${latestSignal.target1.toFixed(2)}
-              </Text>
-            </View>
-            <View style={styles.priceLevel}>
-              <Text style={styles.priceLevelLabel}>Target 2</Text>
-              <Text style={[styles.priceLevelValue, { color: '#22c55e' }]}>
-                ${latestSignal.target2.toFixed(2)}
-              </Text>
-            </View>
-            <View style={styles.priceLevel}>
-              <Text style={styles.priceLevelLabel}>Target 3</Text>
-              <Text style={[styles.priceLevelValue, { color: '#22c55e' }]}>
-                ${latestSignal.target3.toFixed(2)}
+                ${latestSignal.takeProfit.toFixed(2)}
               </Text>
             </View>
           </View>
 
+          {/* Risk/Reward Info */}
+          <View style={styles.rrInfo}>
+            <Text style={styles.rrLabel}>Risk/Reward Ratio</Text>
+            <Text style={styles.rrValue}>2:1</Text>
+            <Text style={styles.rrDetail}>
+              Risk: ${Math.abs(latestSignal.entry - latestSignal.stopLoss).toFixed(2)} |
+              Reward: ${Math.abs(latestSignal.takeProfit - latestSignal.entry).toFixed(2)}
+            </Text>
+          </View>
+
           {/* Metrics */}
           <View style={styles.metrics}>
-            <View style={styles.metric}>
-              <Text style={styles.metricLabel}>Risk:Reward</Text>
-              <Text style={styles.metricValue}>{latestSignal.riskRewardRatio.toFixed(1)}:1</Text>
-            </View>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>Strength</Text>
               <View style={[
@@ -185,13 +189,13 @@ export default function StockDetailScreen({ route, navigation }: any) {
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>Confidence</Text>
-              <Text style={styles.metricValue}>{latestSignal.confidence.toFixed(0)}%</Text>
+              <Text style={styles.metricValue}>{latestSignal.confidence}%</Text>
             </View>
           </View>
 
           {/* Indicators */}
           <View style={styles.indicatorsSection}>
-            <Text style={styles.indicatorsSectionTitle}>Indicators</Text>
+            <Text style={styles.indicatorsSectionTitle}>Technical Indicators</Text>
             <View style={styles.indicatorsGrid}>
               <View style={styles.indicator}>
                 <Text style={styles.indicatorLabel}>RSI</Text>
@@ -203,70 +207,34 @@ export default function StockDetailScreen({ route, navigation }: any) {
                       latestSignal.indicators.rsi > 70 ? '#ef4444' : '#f1f5f9'
                   }
                 ]}>
-                  {latestSignal.indicators.rsi.toFixed(0)}
+                  {latestSignal.indicators.rsi.toFixed(1)}
                 </Text>
               </View>
               <View style={styles.indicator}>
                 <Text style={styles.indicatorLabel}>MACD</Text>
                 <Text style={[
                   styles.indicatorValue,
-                  { color: latestSignal.indicators.macdHistogram > 0 ? '#22c55e' : '#ef4444' }
+                  { color: latestSignal.indicators.macd > 0 ? '#22c55e' : '#ef4444' }
                 ]}>
-                  {latestSignal.indicators.macdHistogram > 0 ? '+' : ''}
-                  {latestSignal.indicators.macdHistogram.toFixed(2)}
+                  {latestSignal.indicators.macd > 0 ? '+' : ''}
+                  {latestSignal.indicators.macd.toFixed(3)}
                 </Text>
               </View>
               <View style={styles.indicator}>
                 <Text style={styles.indicatorLabel}>VWAP</Text>
-                <Text style={[
-                  styles.indicatorValue,
-                  { color: latestSignal.indicators.vwapPosition === 'above' ? '#22c55e' : '#ef4444' }
-                ]}>
-                  {latestSignal.indicators.vwapPosition.toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.indicator}>
-                <Text style={styles.indicatorLabel}>Trend</Text>
-                <Text style={[
-                  styles.indicatorValue,
-                  {
-                    color:
-                      latestSignal.indicators.trend === 'bullish' ? '#22c55e' :
-                      latestSignal.indicators.trend === 'bearish' ? '#ef4444' : '#64748b'
-                  }
-                ]}>
-                  {latestSignal.indicators.trend.toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.indicator}>
-                <Text style={styles.indicatorLabel}>Volume</Text>
-                <Text style={[
-                  styles.indicatorValue,
-                  { color: latestSignal.indicators.volume === 'high' ? '#22c55e' : '#64748b' }
-                ]}>
-                  {latestSignal.indicators.volume.toUpperCase()}
+                <Text style={styles.indicatorValue}>
+                  ${latestSignal.indicators.vwap.toFixed(2)}
                 </Text>
               </View>
             </View>
-          </View>
-
-          {/* Reasons */}
-          <View style={styles.reasonsSection}>
-            <Text style={styles.reasonsSectionTitle}>Signal Reasons</Text>
-            {latestSignal.reasons.map((reason, index) => (
-              <View key={index} style={styles.reasonItem}>
-                <Ionicons name="checkmark-circle" size={16} color="#22c55e" />
-                <Text style={styles.reasonText}>{reason}</Text>
-              </View>
-            ))}
           </View>
         </View>
       ) : (
         <View style={styles.noSignalCard}>
           <Ionicons name="analytics-outline" size={48} color="#64748b" />
-          <Text style={styles.noSignalTitle}>No Active Signals</Text>
+          <Text style={styles.noSignalTitle}>No Signals for {symbol}</Text>
           <Text style={styles.noSignalSubtext}>
-            Tap "Analyze" to generate signals for {symbol}
+            Tap "Analyze" to scan this stock for trading opportunities
           </Text>
         </View>
       )}
@@ -290,7 +258,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
               <View style={styles.historyInfo}>
                 <Text style={styles.historyStrategy}>{signal.strategy}</Text>
                 <Text style={styles.historyTime}>
-                  {new Date(signal.timestamp).toLocaleString()}
+                  {formatDateTime(signal.timestamp)}
                 </Text>
               </View>
               <Text style={styles.historyPrice}>${signal.entry.toFixed(2)}</Text>
@@ -390,16 +358,14 @@ const styles = StyleSheet.create({
   },
   priceLevels: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    justifyContent: 'space-between',
     backgroundColor: '#0f172a',
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
   },
   priceLevel: {
-    width: '33%',
     alignItems: 'center',
-    paddingVertical: 8,
   },
   priceLevelLabel: {
     color: '#64748b',
@@ -407,13 +373,35 @@ const styles = StyleSheet.create({
   },
   priceLevelValue: {
     color: '#f1f5f9',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 4,
+  },
+  rrInfo: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  rrLabel: {
+    color: '#64748b',
+    fontSize: 11,
+  },
+  rrValue: {
+    color: '#22c55e',
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginTop: 4,
+  },
+  rrDetail: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 4,
   },
   metrics: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
     marginBottom: 20,
   },
   metric: {
@@ -425,25 +413,24 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     color: '#f1f5f9',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '600',
     marginTop: 4,
   },
   strengthBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
     marginTop: 4,
   },
   strengthText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   indicatorsSection: {
     borderTopWidth: 1,
     borderTopColor: '#334155',
     paddingTop: 16,
-    marginBottom: 16,
   },
   indicatorsSectionTitle: {
     color: '#64748b',
@@ -453,43 +440,19 @@ const styles = StyleSheet.create({
   },
   indicatorsGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    justifyContent: 'space-around',
   },
   indicator: {
-    width: '33%',
     alignItems: 'center',
-    paddingVertical: 8,
   },
   indicatorLabel: {
     color: '#64748b',
     fontSize: 10,
   },
   indicatorValue: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
-    marginTop: 2,
-  },
-  reasonsSection: {
-    borderTopWidth: 1,
-    borderTopColor: '#334155',
-    paddingTop: 16,
-  },
-  reasonsSectionTitle: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 12,
-  },
-  reasonItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  reasonText: {
-    color: '#94a3b8',
-    fontSize: 13,
-    marginLeft: 8,
-    flex: 1,
+    marginTop: 4,
   },
   noSignalCard: {
     backgroundColor: '#1e293b',
