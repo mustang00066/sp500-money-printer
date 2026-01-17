@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   Dimensions,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -131,6 +132,18 @@ export default function DashboardScreen({ navigation }: any) {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#22c55e" />
       }
     >
+      {/* App Header with Icon */}
+      <View style={styles.appHeader}>
+        <Image
+          source={require('../../assets/icon.png')}
+          style={styles.appIcon}
+        />
+        <View style={styles.appTitleContainer}>
+          <Text style={styles.appTitle}>Austin & Dave's</Text>
+          <Text style={styles.appSubtitle}>Money Printer</Text>
+        </View>
+      </View>
+
       {/* Scan Status */}
       <View style={styles.connectionBar}>
         <View style={[styles.statusDot, { backgroundColor: marketOpen ? '#22c55e' : '#f59e0b' }]} />
@@ -405,6 +418,31 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0f172a',
+  },
+  appHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  appIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 12,
+  },
+  appTitleContainer: {
+    marginLeft: 12,
+  },
+  appTitle: {
+    color: '#22c55e',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  appSubtitle: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    fontWeight: '600',
   },
   connectionBar: {
     flexDirection: 'row',
