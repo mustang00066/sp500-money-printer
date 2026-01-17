@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useStore } from '../store';
 import { analyzeSymbol } from '../services/signalEngine';
+import { getQuote } from '../services/marketData';
 import { TradingSignal, Position } from '../types';
 
 const { width } = Dimensions.get('window');
@@ -44,6 +45,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
   const [manualBuyQuantity, setManualBuyQuantity] = useState('10');
   const [manualStopLoss, setManualStopLoss] = useState('');
   const [manualTakeProfit, setManualTakeProfit] = useState('');
+  const [loadingPrice, setLoadingPrice] = useState(false);
 
   const isInWatchlist = watchlist.includes(symbol);
   const stockSignals = signals.filter((s) => s.symbol === symbol);
@@ -230,11 +232,31 @@ export default function StockDetailScreen({ route, navigation }: any) {
     );
   };
 
+  const openManualBuyModal = async () => {
+    setShowManualBuyModal(true);
+    setLoadingPrice(true);
+    setManualBuyPrice('');
+    setManualStopLoss('');
+    setManualTakeProfit('');
+
+    try {
+      const quote = await getQuote(symbol);
+      if (quote) {
+        setManualBuyPrice(quote.price.toFixed(2));
+      }
+    } catch (error) {
+      console.error('Error fetching price:', error);
+    } finally {
+      setLoadingPrice(false);
+    }
+  };
+
   const handleManualBuy = () => {
     const price = parseFloat(manualBuyPrice);
     const qty = parseInt(manualBuyQuantity);
-    const stopLoss = parseFloat(manualStopLoss);
-    const takeProfit = parseFloat(manualTakeProfit);
+    // Stop loss and take profit are optional - use 0 if not provided
+    const stopLoss = manualStopLoss ? parseFloat(manualStopLoss) : 0;
+    const takeProfit = manualTakeProfit ? parseFloat(manualTakeProfit) : 0;
 
     if (isNaN(price) || price <= 0) {
       Alert.alert('Invalid Price', 'Please enter a valid buy price');
@@ -243,16 +265,6 @@ export default function StockDetailScreen({ route, navigation }: any) {
 
     if (isNaN(qty) || qty <= 0) {
       Alert.alert('Invalid Quantity', 'Please enter a valid number of shares');
-      return;
-    }
-
-    if (isNaN(stopLoss) || stopLoss <= 0) {
-      Alert.alert('Invalid Stop Loss', 'Please enter a valid stop loss price');
-      return;
-    }
-
-    if (isNaN(takeProfit) || takeProfit <= 0) {
-      Alert.alert('Invalid Take Profit', 'Please enter a valid take profit price');
       return;
     }
 
@@ -283,11 +295,11 @@ export default function StockDetailScreen({ route, navigation }: any) {
     setShowManualBuyModal(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-    Alert.alert(
-      'Trade Executed!',
-      `Bought ${qty} shares of ${symbol} at $${price.toFixed(2)}\n\nTotal: $${totalCost.toFixed(2)}\nStop Loss: $${stopLoss.toFixed(2)}\nTarget: $${takeProfit.toFixed(2)}`,
-      [{ text: 'OK' }]
-    );
+    let message = `Bought ${qty} shares of ${symbol} at $${price.toFixed(2)}\n\nTotal: $${totalCost.toFixed(2)}`;
+    if (stopLoss > 0) message += `\nStop Loss: $${stopLoss.toFixed(2)}`;
+    if (takeProfit > 0) message += `\nTarget: $${takeProfit.toFixed(2)}`;
+
+    Alert.alert('Trade Executed!', message, [{ text: 'OK' }]);
   };
 
   const formatTime = (timestamp: number) => {
@@ -339,7 +351,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
           {!existingPosition && (
             <TouchableOpacity
               style={styles.buyButton}
-              onPress={() => setShowManualBuyModal(true)}
+              onPress={openManualBuyModal}
             >
               <Ionicons name="cart" size={18} color="#fff" />
               <Text style={styles.buyButtonText}>Buy</Text>
@@ -890,14 +902,21 @@ export default function StockDetailScreen({ route, navigation }: any) {
               <Text style={styles.quantityLabel}>Buy Price (per share)</Text>
               <View style={styles.priceInputContainer}>
                 <Text style={styles.dollarPrefix}>$</Text>
-                <TextInput
-                  style={styles.priceInput}
-                  value={manualBuyPrice}
-                  onChangeText={setManualBuyPrice}
-                  keyboardType="decimal-pad"
-                  placeholder="0.00"
-                  placeholderTextColor="#64748b"
-                />
+                {loadingPrice ? (
+                  <View style={styles.priceLoadingContainer}>
+                    <ActivityIndicator size="small" color="#22c55e" />
+                    <Text style={styles.priceLoadingText}>Fetching price...</Text>
+                  </View>
+                ) : (
+                  <TextInput
+                    style={styles.priceInput}
+                    value={manualBuyPrice}
+                    onChangeText={setManualBuyPrice}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor="#64748b"
+                  />
+                )}
               </View>
             </View>
 
@@ -920,7 +939,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
             </View>
 
             <View style={styles.quantitySection}>
-              <Text style={styles.quantityLabel}>Stop Loss Price</Text>
+              <Text style={styles.quantityLabel}>Stop Loss Price <Text style={styles.optionalLabel}>(Optional)</Text></Text>
               <View style={styles.priceInputContainer}>
                 <Text style={styles.dollarPrefix}>$</Text>
                 <TextInput
@@ -928,14 +947,14 @@ export default function StockDetailScreen({ route, navigation }: any) {
                   value={manualStopLoss}
                   onChangeText={setManualStopLoss}
                   keyboardType="decimal-pad"
-                  placeholder="0.00"
+                  placeholder="Leave blank if not needed"
                   placeholderTextColor="#64748b"
                 />
               </View>
             </View>
 
             <View style={styles.quantitySection}>
-              <Text style={styles.quantityLabel}>Take Profit Price</Text>
+              <Text style={styles.quantityLabel}>Take Profit Price <Text style={styles.optionalLabel}>(Optional)</Text></Text>
               <View style={styles.priceInputContainer}>
                 <Text style={styles.dollarPrefix}>$</Text>
                 <TextInput
@@ -943,7 +962,7 @@ export default function StockDetailScreen({ route, navigation }: any) {
                   value={manualTakeProfit}
                   onChangeText={setManualTakeProfit}
                   keyboardType="decimal-pad"
-                  placeholder="0.00"
+                  placeholder="Leave blank if not needed"
                   placeholderTextColor="#64748b"
                 />
               </View>
@@ -1481,5 +1500,21 @@ const styles = StyleSheet.create({
     color: '#22c55e',
     fontSize: 12,
     marginTop: 8,
+  },
+  optionalLabel: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: 'normal',
+  },
+  priceLoadingContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  priceLoadingText: {
+    color: '#64748b',
+    fontSize: 14,
+    marginLeft: 8,
   },
 });
